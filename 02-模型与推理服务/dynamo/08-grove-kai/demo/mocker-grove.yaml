@@ -1,0 +1,66 @@
+# 第 11.5 节：提交 DynamoGraphDeployment，由 Dynamo Operator 自动生成 Grove 资源。
+# 与 mocker-agg.yaml 相同的 Mocker 聚合服务，只多了启用 Grove 的注解。
+# Adapted from ai-dynamo/dynamo v1.7.0 examples/backends/mocker/deploy/agg.yaml.
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+apiVersion: nvidia.com/v1beta1
+kind: DynamoGraphDeployment
+metadata:
+  name: mocker-grove
+  namespace: dynamo-lab
+  annotations:
+    nvidia.com/enable-grove: "true"  # 让 Operator 用 Grove 而不是 Deployment 承载各组件
+spec:
+  env:
+    - name: DYN_EVENT_PLANE
+      value: zmq
+  components:
+    - name: Frontend
+      type: frontend
+      replicas: 1
+      podTemplate:
+        spec:
+          containers:
+            - name: main
+              image: nvcr.io/nvidia/ai-dynamo/dynamo-planner:1.7.0
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "-m", "dynamo.frontend"]
+              args: ["--router-mode", "round-robin"]
+              resources:
+                requests:
+                  cpu: "250m"
+                  memory: "256Mi"
+                limits:
+                  memory: "2Gi"
+    - name: worker
+      type: worker
+      replicas: 1
+      podTemplate:
+        spec:
+          containers:
+            - name: main
+              image: nvcr.io/nvidia/ai-dynamo/dynamo-planner:1.7.0
+              imagePullPolicy: IfNotPresent
+              workingDir: /workspace
+              command: ["python3", "-m", "dynamo.mocker"]
+              args:
+                - --model-path
+                - Qwen/Qwen3-0.6B
+                - --model-name
+                - Qwen/Qwen3-0.6B
+                - --disaggregation-mode
+                - agg
+                - --engine-type
+                - vllm
+                - --num-gpu-blocks-override
+                - "1024"
+                - --max-num-seqs
+                - "16"
+                - --max-num-batched-tokens
+                - "1024"
+              resources:
+                requests:
+                  cpu: "250m"
+                  memory: "256Mi"
+                limits:
+                  memory: "2Gi"

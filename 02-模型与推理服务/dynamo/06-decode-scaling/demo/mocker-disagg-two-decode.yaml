@@ -1,0 +1,99 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Adapted from ai-dynamo/dynamo v1.7.0 examples/backends/mocker/deploy/disagg.yaml.
+# Frontend 实际接收请求，Worker 通过 dynamo.mocker 模拟 GPU 推理。
+# dynamo-planner 镜像提供 Mocker 依赖，具体进程由 command 指定。
+# Prefill 与 Decode 在独立 Pod 中模拟运行，节点分配由 Kubernetes 决定。
+apiVersion: nvidia.com/v1beta1
+kind: DynamoGraphDeployment
+metadata:
+  name: mocker-disagg
+  namespace: dynamo-lab
+spec:
+  env:
+    - name: DYN_EVENT_PLANE
+      value: zmq
+  components:
+    - name: Frontend
+      type: frontend
+      replicas: 1
+      podTemplate:
+        spec:
+          containers:
+            - name: main
+              image: nvcr.io/nvidia/ai-dynamo/dynamo-planner:1.7.0
+              imagePullPolicy: IfNotPresent
+              resources:
+                requests:
+                  cpu: "250m"
+                  memory: "512Mi"
+                limits:
+                  memory: "2Gi"
+    - name: decode
+      type: decode
+      replicas: 2
+      podTemplate:
+        spec:
+          containers:
+            - name: main
+              image: nvcr.io/nvidia/ai-dynamo/dynamo-planner:1.7.0
+              imagePullPolicy: IfNotPresent
+              workingDir: /workspace
+              command: ["python3", "-m", "dynamo.mocker"]
+              args:
+                - --model-path  # 读取模型配置与 tokenizer
+                - Qwen/Qwen3-0.6B
+                - --model-name  # API 模型名，默认可从 model-path 推导
+                - Qwen/Qwen3-0.6B
+                - --disaggregation-mode
+                - decode
+                - --engine-type  # 选择 Mocker 模拟的引擎行为
+                - vllm
+                - --speedup-ratio  # 模拟 Prefill / Decode 耗时的加速倍率，1.0 为基准速度
+                - "1.0"
+                - --num-gpu-blocks-override  # 每个模拟 rank 的 KV 池为 1024 块
+                - "1024"
+                - --max-num-seqs  # 每次模拟调度迭代最多处理 16 条序列
+                - "16"
+                - --max-num-batched-tokens  # 每次模拟调度迭代最多处理 1024 token
+                - "1024"
+              resources:
+                requests:
+                  cpu: "250m"
+                  memory: "512Mi"
+                limits:
+                  memory: "2Gi"
+    - name: prefill
+      type: prefill
+      replicas: 1
+      podTemplate:
+        spec:
+          containers:
+            - name: main
+              image: nvcr.io/nvidia/ai-dynamo/dynamo-planner:1.7.0
+              imagePullPolicy: IfNotPresent
+              workingDir: /workspace
+              command: ["python3", "-m", "dynamo.mocker"]
+              args:
+                - --model-path  # 读取模型配置与 tokenizer
+                - Qwen/Qwen3-0.6B
+                - --model-name  # API 模型名，默认可从 model-path 推导
+                - Qwen/Qwen3-0.6B
+                - --disaggregation-mode
+                - prefill
+                - --engine-type  # 选择 Mocker 模拟的引擎行为
+                - vllm
+                - --speedup-ratio  # 模拟 Prefill / Decode 耗时的加速倍率，1.0 为基准速度
+                - "1.0"
+                - --num-gpu-blocks-override  # 每个模拟 rank 的 KV 池为 1024 块
+                - "1024"
+                - --max-num-seqs  # 每次模拟调度迭代最多处理 16 条序列
+                - "16"
+                - --max-num-batched-tokens  # 每次模拟调度迭代最多处理 1024 token
+                - "1024"
+              resources:
+                requests:
+                  cpu: "250m"
+                  memory: "512Mi"
+                limits:
+                  memory: "2Gi"

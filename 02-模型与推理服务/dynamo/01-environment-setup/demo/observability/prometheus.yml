@@ -1,0 +1,87 @@
+global:
+  scrape_interval: 2s
+  scrape_timeout: 1s
+  evaluation_interval: 2s
+
+# Discover individual Pods. Scraping a load-balanced Worker Service would mix replicas.
+# Labels below come from Dynamo Operator 1.7.0; never use a hash-bearing Service name.
+scrape_configs:
+  - job_name: dynamo-frontend
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [dynamo-lab]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_phase]
+        regex: Running
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_label_nvidia_com_dynamo_component_type, __meta_kubernetes_pod_container_port_name]
+        regex: frontend;http
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_container_name]
+        regex: main
+        action: keep
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_pod_label_nvidia_com_dynamo_graph_deployment_name]
+        target_label: dgd
+      - source_labels: [__meta_kubernetes_pod_label_nvidia_com_dynamo_component]
+        target_label: component
+      - source_labels: [__meta_kubernetes_pod_label_nvidia_com_dynamo_component_type]
+        target_label: role
+  - job_name: dynamo-worker
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [dynamo-lab]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_phase]
+        regex: Running
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_label_nvidia_com_dynamo_component_type, __meta_kubernetes_pod_container_port_name]
+        regex: (worker|prefill|decode);system
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_container_name]
+        regex: main
+        action: keep
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_pod_label_nvidia_com_dynamo_graph_deployment_name]
+        target_label: dgd
+      - source_labels: [__meta_kubernetes_pod_label_nvidia_com_dynamo_component]
+        target_label: component
+      - source_labels: [__meta_kubernetes_pod_label_nvidia_com_dynamo_component_type]
+        target_label: role
+  - job_name: dynamo-planner
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names: [dynamo-lab]
+    relabel_configs:
+      - source_labels: [__meta_kubernetes_pod_phase]
+        regex: Running
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_label_nvidia_com_dynamo_component_type, __meta_kubernetes_pod_container_port_name]
+        regex: planner;planner-metrics
+        action: keep
+      - source_labels: [__meta_kubernetes_pod_container_name]
+        regex: main
+        action: keep
+      - source_labels: [__meta_kubernetes_namespace]
+        target_label: namespace
+      - source_labels: [__meta_kubernetes_pod_name]
+        target_label: pod
+      - source_labels: [__meta_kubernetes_pod_label_nvidia_com_dynamo_graph_deployment_name]
+        target_label: dgd
+      - source_labels: [__meta_kubernetes_pod_label_nvidia_com_dynamo_component]
+        target_label: component
+      - source_labels: [__meta_kubernetes_pod_label_nvidia_com_dynamo_component_type]
+        target_label: role
+  - job_name: dynamo-kube-state-metrics
+    honor_labels: true
+    static_configs:
+      - targets: [dynamo-observe-state:8080]

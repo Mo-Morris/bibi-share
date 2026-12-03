@@ -1,0 +1,1972 @@
+{
+  "uid": "dynamo-lab",
+  "title": "Dynamo 实验观测",
+  "tags": [
+    "Dynamo",
+    "教程"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 2,
+  "editable": false,
+  "refresh": "5s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "2s",
+      "5s",
+      "10s",
+      "30s"
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "dgd",
+        "label": "实例",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "dynamo-lab-prometheus"
+        },
+        "query": {
+          "query": "label_values(kube_pod_labels{namespace=\"dynamo-lab\",label_nvidia_com_dynamo_graph_deployment_name!=\"\"}, label_nvidia_com_dynamo_graph_deployment_name)",
+          "refId": "dgd"
+        },
+        "definition": "label_values(kube_pod_labels{namespace=\"dynamo-lab\",label_nvidia_com_dynamo_graph_deployment_name!=\"\"}, label_nvidia_com_dynamo_graph_deployment_name)",
+        "refresh": 1,
+        "sort": 1,
+        "multi": true,
+        "includeAll": true,
+        "allValue": ".*",
+        "current": {
+          "text": [
+            "mocker-kv"
+          ],
+          "value": [
+            "mocker-kv"
+          ]
+        },
+        "options": []
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "Dynamo 实验观测 · 先触发负载，再看同一时间段的曲线",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 3
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**选择上方实例**：`mocker-*` 为模拟计算，`vllm-*` 为真实 GPU 推理。先确认采集健康，再运行当期 `demo/` 目录下的负载脚本。\n\n**观察顺序**：请求落点 → 缓存复用 → 延迟与吞吐 → 副本与调度。默认显示最近 15 分钟；短实验可用脚本打印的回放链接。空白表示当前没有样本或该功能未启用。"
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "采集正常 / 全部目标",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 3,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "auto",
+        "orientation": "auto"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum(up{job=~\"dynamo-frontend|dynamo-worker|dynamo-planner\",dgd=~\"$dgd\"})",
+          "legendFormat": "正常",
+          "range": true,
+          "interval": "5s"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "count(up{job=~\"dynamo-frontend|dynamo-worker|dynamo-planner\",dgd=~\"$dgd\"})",
+          "legendFormat": "全部",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "成功请求 / 秒",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 3,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "auto",
+        "orientation": "auto"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd) (rate(dynamo_frontend_requests_total{job=\"dynamo-frontend\",dgd=~\"$dgd\",status=\"success\"}[$__rate_interval]))",
+          "legendFormat": "{{dgd}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "输出 token / 秒",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 3,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: token/s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "auto",
+        "orientation": "auto"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd) (rate(dynamo_frontend_output_tokens_total{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval]))",
+          "legendFormat": "{{dgd}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Frontend 活跃请求",
+      "description": "当前仍在 Frontend 处理中的请求。回放时为所选时间范围最后一次采样；请求结束后回落为 0。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 3,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "area",
+        "textMode": "auto",
+        "orientation": "auto"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd) (dynamo_frontend_active_requests{job=\"dynamo-frontend\",dgd=~\"$dgd\"})",
+          "legendFormat": "{{dgd}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "row",
+      "title": "01 · KV 路由：请求是否集中到已有缓存的 Worker？",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 7,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "每个 Worker 的累计处理请求 · 看阶梯上升",
+      "description": "Worker 进程的累计 generate 请求。关注本轮时间段内哪条曲线上升；水平线是旧累计值。只筛 generate，排除 KV 查询等内部请求。重启会归零。Pod 标签来自逐 Pod 采集，不经过 Service 负载均衡。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd,pod) (dynamo_component_requests_total{job=\"dynamo-worker\",dgd=~\"$dgd\",dynamo_endpoint=\"generate\"})",
+          "legendFormat": "{{dgd}} / {{pod}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "路由预计 KV 命中率 · 窗口内平均",
+      "description": "仅 KV 路由有效：窗口内每次路由预计命中率的平均值。轮询模式不记录该指标，空白不等于缓存命中率为零。Mocker 中是模拟 KV 状态，不是 GPU 实测。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd) (rate(dynamo_component_router_kv_hit_rate_sum{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval])) / sum by (dgd) (rate(dynamo_component_router_kv_hit_rate_count{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval]))",
+          "legendFormat": "{{dgd}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "每个 Worker 的请求速率",
+      "description": "轮询时多条曲线交替增长；空闲且前缀一致时，KV 路由通常集中到一个 Worker。rate 需要至少两次采集，第一条样本之前的请求不补计。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd,pod) (rate(dynamo_component_requests_total{job=\"dynamo-worker\",dgd=~\"$dgd\",dynamo_endpoint=\"generate\"}[$__rate_interval]))",
+          "legendFormat": "{{dgd}} / {{pod}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Frontend 发现的可用 Worker",
+      "description": "使用 Frontend 的可用 Worker 数量，同一角色的多个 Frontend 视图取最大值避免重复。聚合 Worker 的服务归属也显示 decode；这不表示已经 PD 分离。多模型多组件部署需按具体模型与目标组件进一步筛选。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "max by (dgd,worker_type) (dynamo_frontend_router_workers{job=\"dynamo-frontend\",dgd=~\"$dgd\",state=\"available\"})",
+          "legendFormat": "{{dgd}} / {{worker_type}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "row",
+      "title": "02 · 服务表现：负载变化如何影响吞吐和延迟？",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "请求速率",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd) (rate(dynamo_frontend_requests_started_total{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval]))",
+          "legendFormat": "{{dgd}} 接收",
+          "range": true,
+          "interval": "5s"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd) (rate(dynamo_frontend_requests_total{job=\"dynamo-frontend\",dgd=~\"$dgd\",status=\"success\"}[$__rate_interval]))",
+          "legendFormat": "{{dgd}} 成功",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "type": "timeseries",
+      "title": "输出吞吐",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 25,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: token/s",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd) (rate(dynamo_frontend_output_tokens_total{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval]))",
+          "legendFormat": "{{dgd}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "首 token 延迟 TTFT",
+      "description": "时间窗口内的均值与直方图估算 P95。脚本使用流式请求；样本少时 P95 仅作参考。Mocker 为模拟计算加实际请求链路，不代表 GPU 性能。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "1000 * sum by (dgd) (rate(dynamo_frontend_time_to_first_token_seconds_sum{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval])) / sum by (dgd) (rate(dynamo_frontend_time_to_first_token_seconds_count{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval]))",
+          "legendFormat": "{{dgd}} 平均",
+          "range": true,
+          "interval": "5s"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "1000 * histogram_quantile(0.95, sum by (dgd, le) (rate(dynamo_frontend_time_to_first_token_seconds_bucket{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval])))",
+          "legendFormat": "{{dgd}} P95",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "相邻 token 间隔 ITL",
+      "description": "时间窗口内的均值与直方图估算 P95。脚本使用流式请求；样本少时 P95 仅作参考。Mocker 为模拟计算加实际请求链路，不代表 GPU 性能。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 33,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "1000 * sum by (dgd) (rate(dynamo_frontend_inter_token_latency_seconds_sum{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval])) / sum by (dgd) (rate(dynamo_frontend_inter_token_latency_seconds_count{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval]))",
+          "legendFormat": "{{dgd}} 平均",
+          "range": true,
+          "interval": "5s"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "1000 * histogram_quantile(0.95, sum by (dgd, le) (rate(dynamo_frontend_inter_token_latency_seconds_bucket{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval])))",
+          "legendFormat": "{{dgd}} P95",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Frontend 请求总耗时",
+      "description": "时间窗口内的均值与直方图估算 P95。脚本使用流式请求；样本少时 P95 仅作参考。Mocker 为模拟计算加实际请求链路，不代表 GPU 性能。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 33,
+        "w": 8,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "1000 * sum by (dgd) (rate(dynamo_frontend_request_duration_seconds_sum{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval])) / sum by (dgd) (rate(dynamo_frontend_request_duration_seconds_count{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval]))",
+          "legendFormat": "{{dgd}} 平均",
+          "range": true,
+          "interval": "5s"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "1000 * histogram_quantile(0.95, sum by (dgd, le) (rate(dynamo_frontend_request_duration_seconds_bucket{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval])))",
+          "legendFormat": "{{dgd}} P95",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "各 Worker 执行与等待请求",
+      "description": "2 秒采集的瞬时队列长度，短于采集间隔的峰值可能看不到。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd,pod) (vllm:num_requests_running{job=\"dynamo-worker\",dgd=~\"$dgd\"})",
+          "legendFormat": "{{pod}} 执行",
+          "range": true,
+          "interval": "5s"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd,pod) (vllm:num_requests_waiting{job=\"dynamo-worker\",dgd=~\"$dgd\"})",
+          "legendFormat": "{{pod}} 等待",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 18,
+      "type": "timeseries",
+      "title": "各 Worker KV 占用",
+      "description": "Mocker 模拟 KV 槽位占用；真实 vLLM 为引擎报告值。占用率与前缀缓存命中率是不同概念。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 41,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "max by (dgd,pod) (vllm:kv_cache_usage_perc{job=\"dynamo-worker\",dgd=~\"$dgd\"})",
+          "legendFormat": "{{dgd}} / {{pod}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 30,
+      "type": "row",
+      "title": "03 · PD 分离：Prefill 与 Decode 分别忙在哪里？",
+      "collapsed": false,
+      "panels": [],
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 24,
+        "h": 1
+      }
+    },
+    {
+      "id": 31,
+      "type": "timeseries",
+      "title": "Prefill 执行与等待请求",
+      "description": "2 秒采集的瞬时值，短峰值可能漏采。长输入/短输出主要考验 Prefill；短输入/长输出主要考验 Decode。等待为 0 也可能是容量尚未饱和。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd,pod) (vllm:num_requests_running{job=\"dynamo-worker\",dgd=~\"$dgd\",role=\"prefill\"})",
+          "legendFormat": "{{pod}} 执行",
+          "range": true,
+          "interval": "2s"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd,pod) (vllm:num_requests_waiting{job=\"dynamo-worker\",dgd=~\"$dgd\",role=\"prefill\"})",
+          "legendFormat": "{{pod}} 等待",
+          "range": true,
+          "interval": "2s"
+        }
+      ]
+    },
+    {
+      "id": 32,
+      "type": "timeseries",
+      "title": "Decode 执行与等待请求",
+      "description": "2 秒采集的瞬时值，短峰值可能漏采。长输入/短输出主要考验 Prefill；短输入/长输出主要考验 Decode。等待为 0 也可能是容量尚未饱和。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 50,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd,pod) (vllm:num_requests_running{job=\"dynamo-worker\",dgd=~\"$dgd\",role=\"decode\"})",
+          "legendFormat": "{{pod}} 执行",
+          "range": true,
+          "interval": "2s"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd,pod) (vllm:num_requests_waiting{job=\"dynamo-worker\",dgd=~\"$dgd\",role=\"decode\"})",
+          "legendFormat": "{{pod}} 等待",
+          "range": true,
+          "interval": "2s"
+        }
+      ]
+    },
+    {
+      "id": 33,
+      "type": "timeseries",
+      "title": "P / D 各 Pod 处理请求速率",
+      "description": "只统计 generate 端点，排除 KV 查询。一个外部请求通常会经过两侧，P、D 之和不能当作用户请求数；两侧计数也可能因缓存复用或失败不同。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 58,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd,role,pod) (rate(dynamo_component_requests_total{job=\"dynamo-worker\",dgd=~\"$dgd\",role=~\"prefill|decode\",dynamo_endpoint=\"generate\"}[$__rate_interval]))",
+          "legendFormat": "{{role}} / {{pod}}",
+          "range": true,
+          "interval": "2s"
+        }
+      ]
+    },
+    {
+      "id": 34,
+      "type": "timeseries",
+      "title": "P / D 各 Pod KV 占用",
+      "description": "Mocker 为模拟 KV 槽位占用；真实 vLLM 为引擎值。Prefill 处理输入、Decode 持有生成中的 KV。占用率不等于前缀命中率，也不直接表示 GPU 计算利用率。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 58,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          },
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "max by (dgd,role,pod) (vllm:kv_cache_usage_perc{job=\"dynamo-worker\",dgd=~\"$dgd\",role=~\"prefill|decode\"})",
+          "legendFormat": "{{role}} / {{pod}}",
+          "range": true,
+          "interval": "2s"
+        }
+      ]
+    },
+    {
+      "id": 35,
+      "type": "timeseries",
+      "title": "请求实际输入 / 输出长度 · 窗口平均",
+      "description": "确认压力阶段的输入输出形态。使用实际 token 长度，输出上限 max_tokens 不代表实际输出长度；无样本时不补零。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 66,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd) (rate(dynamo_frontend_input_sequence_tokens_sum{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval])) / sum by (dgd) (rate(dynamo_frontend_input_sequence_tokens_count{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval]))",
+          "legendFormat": "{{dgd}} 输入 token",
+          "range": true,
+          "interval": "2s"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd) (rate(dynamo_frontend_output_sequence_tokens_sum{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval])) / sum by (dgd) (rate(dynamo_frontend_output_sequence_tokens_count{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval]))",
+          "legendFormat": "{{dgd}} 输出 token",
+          "range": true,
+          "interval": "2s"
+        }
+      ]
+    },
+    {
+      "id": 36,
+      "type": "timeseries",
+      "title": "Frontend 请求结果 · 成功与异常",
+      "description": "按服务端实际 status 展示请求结果。某个状态尚未产生序列时为空；客户端连接超时还需查看负载脚本的终端错误提示。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 66,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd,status) (rate(dynamo_frontend_requests_total{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval]))",
+          "legendFormat": "{{dgd}} / {{status}}",
+          "range": true,
+          "interval": "2s"
+        }
+      ]
+    },
+    {
+      "id": 37,
+      "type": "timeseries",
+      "title": "Frontend 输入 / 输出 token 吞吐",
+      "description": "输入为接纳请求的已知输入 token，输出为 Frontend 记录的生成 token。用于对比负载形态，不是两侧纯计算吞吐或 NIXL 带宽。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 74,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "tps",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd) (rate(dynamo_frontend_input_tokens_total{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval]))",
+          "legendFormat": "{{dgd}} 输入",
+          "range": true,
+          "interval": "2s"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (dgd) (rate(dynamo_frontend_output_tokens_total{job=\"dynamo-frontend\",dgd=~\"$dgd\"}[$__rate_interval]))",
+          "legendFormat": "{{dgd}} 输出",
+          "range": true,
+          "interval": "2s"
+        }
+      ]
+    },
+    {
+      "id": 38,
+      "type": "timeseries",
+      "title": "P / D 请求处理耗时 · 窗口平均",
+      "description": "组件 generate 请求的生命周期耗时。Decode 侧可能包含等待 Prefill、交接与生成；不能把两条线分别解释为纯 Prefill/Decode 计算时间，也不能相加得到 TTFT。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 74,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "1000 * sum by (dgd,role,pod) (rate(dynamo_component_request_duration_seconds_sum{job=\"dynamo-worker\",dgd=~\"$dgd\",role=~\"prefill|decode\",dynamo_endpoint=\"generate\"}[$__rate_interval])) / sum by (dgd,role,pod) (rate(dynamo_component_request_duration_seconds_count{job=\"dynamo-worker\",dgd=~\"$dgd\",role=~\"prefill|decode\",dynamo_endpoint=\"generate\"}[$__rate_interval]))",
+          "legendFormat": "{{role}} / {{pod}}",
+          "range": true,
+          "interval": "2s"
+        }
+      ]
+    },
+    {
+      "id": 19,
+      "type": "row",
+      "title": "04 · 扩缩容：期望副本、就绪副本与请求表现",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 82,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 20,
+      "type": "timeseries",
+      "title": "Kubernetes 期望与就绪副本",
+      "description": "来自 kube-state-metrics。先看期望副本上升，再看就绪副本跟上，最后看同负载下的吞吐/延迟。Pod 启动时间不等于伸缩决策时间。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 83,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (label_nvidia_com_dynamo_graph_deployment_name,label_nvidia_com_dynamo_component) (kube_deployment_spec_replicas{namespace=\"dynamo-lab\"} * on(namespace,deployment) group_left(label_nvidia_com_dynamo_graph_deployment_name,label_nvidia_com_dynamo_component) kube_deployment_labels{namespace=\"dynamo-lab\",label_nvidia_com_dynamo_graph_deployment_name=~\"$dgd\"})",
+          "legendFormat": "{{label_nvidia_com_dynamo_graph_deployment_name}} / {{label_nvidia_com_dynamo_component}} 期望",
+          "range": true,
+          "interval": "5s"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "sum by (label_nvidia_com_dynamo_graph_deployment_name,label_nvidia_com_dynamo_component) (kube_deployment_status_replicas_ready{namespace=\"dynamo-lab\"} * on(namespace,deployment) group_left(label_nvidia_com_dynamo_graph_deployment_name,label_nvidia_com_dynamo_component) kube_deployment_labels{namespace=\"dynamo-lab\",label_nvidia_com_dynamo_graph_deployment_name=~\"$dgd\"})",
+          "legendFormat": "{{label_nvidia_com_dynamo_graph_deployment_name}} / {{label_nvidia_com_dynamo_component}} 就绪",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 21,
+      "type": "timeseries",
+      "title": "Planner 当前与目标副本 · 仅 Planner 实例",
+      "description": "Planner 独立端口 9085。目标指标记录最近一次伸缩决策，初始化为 0；本教程每侧至少保留 1 个 Worker，因此过滤初始化的 0。当前副本来自 Planner 的观测，执行结果还要对照 Kubernetes 就绪副本。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 83,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "max by (dgd) (dynamo_planner_num_prefill_replicas{job=\"dynamo-planner\",dgd=~\"$dgd\"})",
+          "legendFormat": "{{dgd}} Prefill 当前",
+          "range": true,
+          "interval": "5s"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "max by (dgd) (dynamo_planner_predicted_num_prefill_replicas{job=\"dynamo-planner\",dgd=~\"$dgd\"}) > 0",
+          "legendFormat": "{{dgd}} Prefill 目标",
+          "range": true,
+          "interval": "5s"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "max by (dgd) (dynamo_planner_num_decode_replicas{job=\"dynamo-planner\",dgd=~\"$dgd\"})",
+          "legendFormat": "{{dgd}} Decode 当前",
+          "range": true,
+          "interval": "5s"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "max by (dgd) (dynamo_planner_predicted_num_decode_replicas{job=\"dynamo-planner\",dgd=~\"$dgd\"}) > 0",
+          "legendFormat": "{{dgd}} Decode 目标",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 22,
+      "type": "timeseries",
+      "title": "Planner 观察到的 Prefill 排队 token",
+      "description": "用于解释 Prefill 侧负载。是否触发扩容取决于配置阈值、检查间隔和 GPU 预算。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 91,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: token",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "dynamo_planner_engine_queued_prefill_tokens{job=\"dynamo-planner\",dgd=~\"$dgd\"}",
+          "legendFormat": "{{dgd}} / {{worker_id}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Planner 观察到的 Decode KV token（活跃 + 排队）",
+      "description": "load 模式按每个引擎的（活跃 KV token + 排队 KV token）/ max_kv_tokens 判断压力，任一引擎达到上阈值才提出扩容，所有引擎降至下阈值才允许缩容。本 Mocker 示例每个 Worker 的容量为 65536 token，4% / 1% 对应约 2621 / 655 token；最终副本还受 GPU 预算约束。",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "dynamo-lab-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 91,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: token",
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "lineWidth": 2,
+            "fillOpacity": 8,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "expr": "dynamo_planner_engine_inflight_decode_kv_tokens{job=\"dynamo-planner\",dgd=~\"$dgd\"} + dynamo_planner_engine_queued_decode_kv_tokens{job=\"dynamo-planner\",dgd=~\"$dgd\"}",
+          "legendFormat": "{{dgd}} / {{worker_id}} / dp{{dp_rank}}",
+          "range": true,
+          "interval": "5s"
+        }
+      ]
+    },
+    {
+      "id": 24,
+      "type": "row",
+      "title": "05 · 真机专用：vLLM 前缀缓存与 NIXL 传输（Mocker 无数据）",
+      "collapsed": true,
+      "gridPos": {
+        "x": 0,
+        "y": 99,
+        "w": 24,
+        "h": 1
+      },
+      "panels": [
+        {
+          "id": 25,
+          "type": "timeseries",
+          "title": "vLLM 引擎报告的前缀命中比例",
+          "description": "实际 vLLM 引擎缓存命中 token / 查询 token。指标名取决于镜像内 vLLM 版本；Mocker 的 vLLM 模式不发出这两个计数器。仅聚合或 Prefill 侧作前缀复用解释。",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 100,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 8,
+                "spanNulls": false
+              },
+              "max": 1
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "dynamo-lab-prometheus"
+              },
+              "expr": "sum by (dgd,pod) (rate(vllm:prefix_cache_hits_total{job=\"dynamo-worker\",dgd=~\"$dgd\"}[$__rate_interval])) / sum by (dgd,pod) (rate(vllm:prefix_cache_queries_total{job=\"dynamo-worker\",dgd=~\"$dgd\"}[$__rate_interval]))",
+              "legendFormat": "{{dgd}} / {{pod}}",
+              "range": true,
+              "interval": "5s"
+            }
+          ]
+        },
+        {
+          "id": 26,
+          "type": "timeseries",
+          "title": "NIXL 接收字节速率 · Decode",
+          "description": "真实 NIXL 连接器的传输数据；不是 HTTP 请求耗时。需要实际传输和指标上报。Mocker 带宽实验看请求总耗时面板，不使用此面板。",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "gridPos": {
+            "x": 12,
+            "y": 100,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "Bps",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 8,
+                "spanNulls": false
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "dynamo-lab-prometheus"
+              },
+              "expr": "sum by (dgd,pod) (rate(vllm:nixl_bytes_transferred_sum{job=\"dynamo-worker\",dgd=~\"$dgd\",role=\"decode\"}[$__rate_interval]))",
+              "legendFormat": "{{dgd}} / {{pod}}",
+              "range": true,
+              "interval": "5s"
+            }
+          ]
+        },
+        {
+          "id": 27,
+          "type": "timeseries",
+          "title": "NIXL 每次传输平均耗时 · Decode",
+          "description": "",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "dynamo-lab-prometheus"
+          },
+          "gridPos": {
+            "x": 0,
+            "y": 108,
+            "w": 12,
+            "h": 8
+          },
+          "fieldConfig": {
+            "defaults": {
+              "unit": "ms",
+              "min": 0,
+              "color": {
+                "mode": "palette-classic"
+              },
+              "custom": {
+                "lineWidth": 2,
+                "fillOpacity": 8,
+                "spanNulls": false
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "list",
+              "placement": "bottom"
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "dynamo-lab-prometheus"
+              },
+              "expr": "1000 * sum by (dgd,pod) (rate(vllm:nixl_xfer_time_seconds_sum{job=\"dynamo-worker\",dgd=~\"$dgd\",role=\"decode\"}[$__rate_interval])) / sum by (dgd,pod) (rate(vllm:nixl_xfer_time_seconds_count{job=\"dynamo-worker\",dgd=~\"$dgd\",role=\"decode\"}[$__rate_interval]))",
+              "legendFormat": "{{dgd}} / {{pod}}",
+              "range": true,
+              "interval": "5s"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+# Dynamo Platform 1.7.0。
+# Kubernetes API 做服务发现；默认请求/事件传输使用 TCP / ZMQ。
+# 首次安装同时带上 Grove 与 KAI。第 2–7 期的单节点 Mocker 仍用 default-scheduler；
+# 第 8 期（08-grove-kai）再用这两套控制器。Grove 与 KAI 一起安装时，必须关掉 KAI 对过期 PodGroup 的清理。
+global:
+  etcd:
+    install: false
+  nats:
+    install: false
+  grove:
+    install: true
+  kai-scheduler:
+    install: true
+  snapshot:
+    install: false
+
+kai-scheduler:
+  scheduler:
+    args:
+      default-staleness-grace-period: "-1s"
+
+dynamo-operator:
+  enabled: true
+  upgradeCRD: true
+  discoveryBackend: kubernetes

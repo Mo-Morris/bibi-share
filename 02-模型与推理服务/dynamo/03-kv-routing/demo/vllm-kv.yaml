@@ -1,0 +1,64 @@
+# SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: Apache-2.0
+# Adapted from ai-dynamo/dynamo v1.7.0 examples/backends/vllm/deploy/agg_router.yaml.
+# 本例使用真实 GPU 推理，Worker 加载 Qwen/Qwen3-0.6B 权重，每个 Worker 申请 1 张 GPU。
+# max-model-len / max-num-seqs / max-num-batched-tokens 是本例选填的规模限制。
+apiVersion: nvidia.com/v1beta1
+kind: DynamoGraphDeployment
+metadata:
+  name: vllm-kv
+  namespace: dynamo-lab
+spec:
+  env:
+    - name: DYN_EVENT_PLANE
+      value: zmq
+    - name: PYTHONHASHSEED
+      value: "0"  # 各 Worker 使用一致的缓存块哈希种子
+  components:
+    - name: Frontend
+      type: frontend
+      replicas: 1
+      podTemplate:
+        spec:
+          containers:
+            - name: main
+              image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.7.0
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "-m", "dynamo.frontend"]
+              args: ["--router-mode", "kv"]
+              resources:
+                requests:
+                  cpu: "250m"
+                  memory: "512Mi"
+                limits:
+                  memory: "2Gi"
+    - name: worker
+      type: worker
+      replicas: 2
+      podTemplate:
+        spec:
+          containers:
+            - name: main
+              image: nvcr.io/nvidia/ai-dynamo/vllm-runtime:1.7.0
+              imagePullPolicy: IfNotPresent
+              workingDir: /workspace/examples/backends/vllm
+              command: ["python3", "-m", "dynamo.vllm"]
+              args:
+                - --model  # 加载模型配置、tokenizer 和完整权重
+                - Qwen/Qwen3-0.6B
+                - --disaggregation-mode
+                - agg
+                - --max-model-len  # 本例将单请求的输入加输出限制为 4096 token
+                - "4096"
+                - --max-num-seqs  # 每次调度迭代最多处理 16 条序列
+                - "16"
+                - --max-num-batched-tokens  # 每次调度迭代最多处理 1024 token
+                - "1024"
+                - --enable-prefix-caching
+                - --kv-events-config  # 将真实 KV 缓存变化发布给路由器
+                - '{"publisher":"zmq","topic":"kv-events","endpoint":"tcp://*:20080","enable_kv_cache_events":true}'
+              resources:
+                requests:
+                  ephemeral-storage: "2Gi"
+                limits:
+                  nvidia.com/gpu: "1"  # Kubernetes 为每个 Worker 分配 1 张 GPU

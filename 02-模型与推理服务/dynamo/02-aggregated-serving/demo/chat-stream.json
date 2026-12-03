@@ -1,0 +1,11 @@
+{
+  "model": "Qwen/Qwen3-0.6B",
+  "messages": [
+    {
+      "role": "user",
+      "content": "Explain Dynamo in one sentence."
+    }
+  ],
+  "max_tokens": 32,
+  "stream": true
+}

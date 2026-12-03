@@ -1,0 +1,177 @@
+# 执行目录：02-模型与推理服务/dynamo/
+# kubectl apply -f demo/grove/service.yaml
+# 初始：Frontend 1 + Prefill (1 Leader + 2 Worker) + Decode (1 Leader + 2 Worker) = 7 Pods。
+# kubectl -n dynamo-lab scale pcsg/grove-service-0-decode --replicas=2
+# 扩容后：Frontend 1 + Prefill 3 + Decode 6 = 10 Pods。
+# 这些是 BusyBox 角色占位，不启动 Dynamo Frontend、Mocker 或模型进程。
+apiVersion: grove.io/v1beta1
+kind: PodCliqueSet
+metadata:
+  name: grove-service
+  namespace: dynamo-lab
+spec:
+  replicas: 1
+  template:
+    terminationDelay: 10m
+    cliqueStartupType: CliqueStartupTypeExplicit
+    cliques:
+      - name: frontend
+        labels:
+          demo.dynamo/instance: grove-service
+          demo.dynamo/component: frontend
+          demo.dynamo/role: frontend
+        spec:
+          roleName: frontend
+          replicas: 1
+          minAvailable: 1
+          podSpec:
+            schedulerName: default-scheduler
+            terminationGracePeriodSeconds: 5
+            containers:
+              - name: main
+                image: busybox:1.37
+                imagePullPolicy: IfNotPresent
+                command: [sh, -ec]
+                args:
+                  - |
+                    echo "$(hostname): Frontend placeholder started; no HTTP inference endpoint"
+                    touch /tmp/ready
+                    while true; do sleep 3600; done
+                readinessProbe:
+                  exec:
+                    command: [test, -f, /tmp/ready]
+                  periodSeconds: 1
+                resources:
+                  requests: {cpu: 10m, memory: 16Mi}
+                  limits: {memory: 64Mi}
+      - name: prefill-leader
+        labels:
+          demo.dynamo/instance: grove-service
+          demo.dynamo/component: prefill
+          demo.dynamo/role: leader
+        spec:
+          roleName: prefill-leader
+          replicas: 1
+          minAvailable: 1
+          podSpec:
+            schedulerName: default-scheduler
+            terminationGracePeriodSeconds: 5
+            containers:
+              - name: main
+                image: busybox:1.37
+                imagePullPolicy: IfNotPresent
+                command: [sh, -ec]
+                args:
+                  - |
+                    echo "$(hostname): Prefill Leader preparing for 15 seconds..."
+                    sleep 15
+                    touch /tmp/ready
+                    echo "$(hostname): Prefill Leader initialization complete"
+                    while true; do sleep 3600; done
+                readinessProbe:
+                  exec:
+                    command: [test, -f, /tmp/ready]
+                  periodSeconds: 1
+                resources:
+                  requests: {cpu: 10m, memory: 16Mi}
+                  limits: {memory: 64Mi}
+      - name: prefill-worker
+        labels:
+          demo.dynamo/instance: grove-service
+          demo.dynamo/component: prefill
+          demo.dynamo/role: worker
+        spec:
+          roleName: prefill-worker
+          replicas: 2
+          minAvailable: 2
+          startsAfter: [prefill-leader]
+          podSpec:
+            schedulerName: default-scheduler
+            terminationGracePeriodSeconds: 5
+            containers:
+              - name: main
+                image: busybox:1.37
+                imagePullPolicy: IfNotPresent
+                command: [sh, -ec]
+                args:
+                  - |
+                    echo "$(hostname): Prefill Worker main container started"
+                    touch /tmp/ready
+                    while true; do sleep 3600; done
+                readinessProbe:
+                  exec:
+                    command: [test, -f, /tmp/ready]
+                  periodSeconds: 1
+                resources:
+                  requests: {cpu: 10m, memory: 16Mi}
+                  limits: {memory: 64Mi}
+      - name: decode-leader
+        labels:
+          demo.dynamo/instance: grove-service
+          demo.dynamo/component: decode
+          demo.dynamo/role: leader
+        spec:
+          roleName: decode-leader
+          replicas: 1
+          minAvailable: 1
+          podSpec:
+            schedulerName: default-scheduler
+            terminationGracePeriodSeconds: 5
+            containers:
+              - name: main
+                image: busybox:1.37
+                imagePullPolicy: IfNotPresent
+                command: [sh, -ec]
+                args:
+                  - |
+                    echo "$(hostname): Decode Leader preparing for 15 seconds..."
+                    sleep 15
+                    touch /tmp/ready
+                    echo "$(hostname): Decode Leader initialization complete"
+                    while true; do sleep 3600; done
+                readinessProbe:
+                  exec:
+                    command: [test, -f, /tmp/ready]
+                  periodSeconds: 1
+                resources:
+                  requests: {cpu: 10m, memory: 16Mi}
+                  limits: {memory: 64Mi}
+      - name: decode-worker
+        labels:
+          demo.dynamo/instance: grove-service
+          demo.dynamo/component: decode
+          demo.dynamo/role: worker
+        spec:
+          roleName: decode-worker
+          replicas: 2
+          minAvailable: 2
+          startsAfter: [decode-leader]
+          podSpec:
+            schedulerName: default-scheduler
+            terminationGracePeriodSeconds: 5
+            containers:
+              - name: main
+                image: busybox:1.37
+                imagePullPolicy: IfNotPresent
+                command: [sh, -ec]
+                args:
+                  - |
+                    echo "$(hostname): Decode Worker main container started"
+                    touch /tmp/ready
+                    while true; do sleep 3600; done
+                readinessProbe:
+                  exec:
+                    command: [test, -f, /tmp/ready]
+                  periodSeconds: 1
+                resources:
+                  requests: {cpu: 10m, memory: 16Mi}
+                  limits: {memory: 64Mi}
+    podCliqueScalingGroups:
+      - name: prefill
+        cliqueNames: [prefill-leader, prefill-worker]
+        replicas: 1
+        minAvailable: 1
+      - name: decode
+        cliqueNames: [decode-leader, decode-worker]
+        replicas: 1
+        minAvailable: 1

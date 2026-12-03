@@ -1,0 +1,11 @@
+# 只提高同一个子队列的 CPU quota 和硬上限；600m 足以容纳两个 250m Pod。
+apiVersion: scheduling.run.ai/v2
+kind: Queue
+metadata:
+  name: dynamo-grove-demo
+spec:
+  parentQueue: dynamo-grove-demo-root
+  resources:
+    cpu: {quota: 600, limit: 600}
+    memory: {quota: -1, limit: -1}
+    gpu: {quota: 0, limit: 0}

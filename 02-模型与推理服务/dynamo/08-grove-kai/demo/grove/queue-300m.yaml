@@ -1,0 +1,22 @@
+# KAI 队列的 CPU 数值单位为 millicores；250 <= 300 < 2 * 250。
+# 使用独立父队列，避免与其他 Dynamo 演示队列共享本次额度。
+apiVersion: scheduling.run.ai/v2
+kind: Queue
+metadata:
+  name: dynamo-grove-demo-root
+spec:
+  resources:
+    cpu: {quota: -1, limit: -1}
+    memory: {quota: -1, limit: -1}
+    gpu: {quota: 0, limit: 0}
+---
+apiVersion: scheduling.run.ai/v2
+kind: Queue
+metadata:
+  name: dynamo-grove-demo
+spec:
+  parentQueue: dynamo-grove-demo-root
+  resources:
+    cpu: {quota: 300, limit: 300}
+    memory: {quota: -1, limit: -1}
+    gpu: {quota: 0, limit: 0}

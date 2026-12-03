@@ -1,0 +1,225 @@
+# Lab-only monitoring: ClusterIP + localhost port-forward, anonymous Grafana Viewer.
+# The existing Dynamo workloads are discovered; this manifest does not change them.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dynamo-observe-prometheus
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dynamo-observe-prometheus
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dynamo-observe-prometheus
+subjects:
+  - kind: ServiceAccount
+    name: dynamo-observe-prometheus
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: dynamo-observe-prometheus
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dynamo-observe-prometheus
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dynamo-observe-prometheus
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: dynamo-observe-prometheus
+  template:
+    metadata:
+      labels:
+        app: dynamo-observe-prometheus
+    spec:
+      serviceAccountName: dynamo-observe-prometheus
+      securityContext:
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+      containers:
+        - name: prometheus
+          image: prom/prometheus:v3.16.0
+          args:
+            - --config.file=/etc/prometheus/prometheus.yml
+            - --storage.tsdb.path=/prometheus
+            - --storage.tsdb.retention.time=7d
+            - --storage.tsdb.retention.size=1500MB
+          ports:
+            - name: http
+              containerPort: 9090
+          resources:
+            requests: {cpu: 100m, memory: 192Mi}
+            limits: {memory: 768Mi}
+          readinessProbe:
+            httpGet: {path: /-/ready, port: http}
+            periodSeconds: 5
+          volumeMounts:
+            - {name: config, mountPath: /etc/prometheus, readOnly: true}
+            - {name: data, mountPath: /prometheus}
+      volumes:
+        - name: config
+          configMap: {name: dynamo-observe-prometheus-config}
+        - name: data
+          persistentVolumeClaim: {claimName: dynamo-observe-prometheus}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dynamo-observe-prometheus
+spec:
+  selector: {app: dynamo-observe-prometheus}
+  ports:
+    - {name: http, port: 9090, targetPort: http}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dynamo-observe-grafana
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dynamo-observe-grafana
+  template:
+    metadata:
+      labels:
+        app: dynamo-observe-grafana
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsUser: 472
+        runAsGroup: 472
+        fsGroup: 472
+      containers:
+        - name: grafana
+          image: grafana/grafana:13.3.2
+          ports:
+            - {name: http, containerPort: 3000}
+          env:
+            - {name: GF_AUTH_ANONYMOUS_ENABLED, value: "true"}
+            - {name: GF_AUTH_ANONYMOUS_ORG_ROLE, value: Viewer}
+            - {name: GF_AUTH_BASIC_ENABLED, value: "false"}
+            - {name: GF_AUTH_DISABLE_LOGIN_FORM, value: "true"}
+            - {name: GF_USERS_ALLOW_SIGN_UP, value: "false"}
+            - {name: GF_ANALYTICS_REPORTING_ENABLED, value: "false"}
+            - {name: GF_DASHBOARDS_MIN_REFRESH_INTERVAL, value: 2s}
+            - {name: GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH, value: /etc/dynamo-dashboards/dashboard.json}
+          resources:
+            requests: {cpu: 50m, memory: 256Mi}
+            limits: {memory: 1Gi}
+          readinessProbe:
+            httpGet: {path: /api/health, port: http}
+            periodSeconds: 5
+          volumeMounts:
+            - {name: data, mountPath: /var/lib/grafana}
+            - {name: datasources, mountPath: /etc/grafana/provisioning/datasources, readOnly: true}
+            - {name: providers, mountPath: /etc/grafana/provisioning/dashboards, readOnly: true}
+            - {name: dashboard, mountPath: /etc/dynamo-dashboards, readOnly: true}
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: datasources
+          configMap: {name: dynamo-observe-grafana-datasources}
+        - name: providers
+          configMap: {name: dynamo-observe-grafana-providers}
+        - name: dashboard
+          configMap: {name: dynamo-observe-grafana-dashboard}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dynamo-observe-grafana
+spec:
+  selector: {app: dynamo-observe-grafana}
+  ports:
+    - {name: http, port: 3000, targetPort: http}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dynamo-observe-state
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: dynamo-observe-state
+rules:
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list, watch]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dynamo-observe-state
+subjects:
+  - kind: ServiceAccount
+    name: dynamo-observe-state
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: dynamo-observe-state
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dynamo-observe-state
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dynamo-observe-state
+  template:
+    metadata:
+      labels:
+        app: dynamo-observe-state
+    spec:
+      serviceAccountName: dynamo-observe-state
+      containers:
+        - name: kube-state-metrics
+          image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.17.0
+          args:
+            - --namespaces=dynamo-lab
+            - --resources=pods,deployments
+            - --metric-labels-allowlist=pods=[nvidia.com/dynamo-graph-deployment-name,nvidia.com/dynamo-component],deployments=[nvidia.com/dynamo-graph-deployment-name,nvidia.com/dynamo-component]
+          ports:
+            - {name: metrics, containerPort: 8080}
+          resources:
+            requests: {cpu: 20m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          readinessProbe:
+            httpGet: {path: /healthz, port: metrics}
+            periodSeconds: 5
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: dynamo-observe-state
+spec:
+  selector: {app: dynamo-observe-state}
+  ports:
+    - {name: metrics, port: 8080, targetPort: metrics}
