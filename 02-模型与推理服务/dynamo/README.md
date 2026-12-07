@@ -12,7 +12,7 @@ NVIDIA Dynamo 是一个分布式推理服务框架：它不替代 vLLM 这类推
 | [第 2 期 · 聚合服务](./02-aggregated-serving/README.md) | 部署一个同时做 P、D 的 Worker，再扩到 2 个 | 链路跑通，副本变化 | `curl` + `chat.json` |
 | [第 3 期 · KV 感知路由](./03-kv-routing/README.md) | 同一前缀反复提问，对比轮询与 KV 路由 | 请求落到哪个 Worker、预计命中率 | `kv-cache-test.py` |
 | [第 4 期 · PD 分离](./04-pd-disaggregation/README.md) | 把 Prefill 和 Decode 拆开，分别加压 | P、D 各自的忙碌程度 | `pd-load.py` |
-| [第 5 期 · KV Cache 交接](./05-kv-transfer/README.md) | 把模拟带宽从 1 GB/s 降到 0.1 GB/s | TTFT 和请求耗时的变化 | `kv-transfer-test.py` |
+| [第 5 期 · KV Cache 交接](./05-kv-transfer/README.md) | 把模拟带宽从 1 GB/s 降到 0.1 GB/s | 常见 GPU 的互联带宽，以及模拟带宽对 TTFT 和请求耗时的影响 | `kv-transfer-test.py` |
 | [第 6 期 · Decode 独立扩容](./06-decode-scaling/README.md) | 手动给 Decode 加一个副本 | 吞吐与排队 | `decode-load.py` |
 | [第 7 期 · Planner 自动扩缩容](./07-planner-autoscaling/README.md) | 让 Planner 按负载自动增减 Decode | 目标副本、就绪副本、吞吐 | `planner-load.py` |
 | [第 8 期 · Grove 与 KAI](./08-grove-kai/README.md) | 用 BusyBox 演示整组扩缩容与成组调度，再交给 DGD 自动生成 | 终端里的 Pod 变化 | `kubectl` |

@@ -10,6 +10,25 @@ PD 分离不是免费的：Prefill 算出的 KV Cache 要交给 Decode，这一�
 
 Mocker 可以模拟这件事：它根据模型配置估算 KV 字节数，再按设定的带宽计算等待时间。本期的两份配置只有 `--kv-transfer-bandwidth` 不同，负载脚本是 [kv-transfer-test.py](./demo/kv-transfer-test.py)。
 
+## 业界常见显卡的传输带宽有多大？
+
+以 H100 SXM 为例，规格表上的 **3.35 TB/s** 描述 GPU 读写自身显存的速度。Prefill 给另一张卡上的 Decode 发送 KV Cache，要看两张卡之间的连接。在八卡 HGX H100 上，NVLink 标称的 **900 GB/s** 包含发送和接收两个方向，单张卡的**发送上限是 450 GB/s**。[NVIDIA HGX 规格](https://docs.nvidia.com/reference-architectures/hgx-ai-factory-h100-h200-b200/components) · [Hopper NVLink 规格](https://www.nvidia.com/en-us/data-center/technologies/hopper-architecture/)
+
+| 代表显卡 | 连接方式 | 单向理论带宽 |
+| --- | --- | ---: |
+| RTX 4090、L40S | PCIe 4.0 ×16，满速插槽 | 约 **32 GB/s** |
+| RTX 5090 | PCIe 5.0 ×16，满速插槽 | 约 **64 GB/s** |
+| A100 SXM | 第三代 NVLink，单卡所有链路合计 | **300 GB/s** |
+| H100 / H200 SXM | 第四代 NVLink，单卡所有链路合计 | **450 GB/s** |
+| B200 / B300 | 第五代 NVLink，单卡所有链路合计 | **900 GB/s** |
+| AMD Instinct MI300X | Infinity Fabric，两张卡之间的一条直连链路 | **64 GB/s** |
+
+表中的 PCIe 数字是插槽上限，双 GeForce 经主机内存中转时还要计入额外拷贝。NVLink 数字是单卡所有链路的发送能力，具体一对卡能用到多少取决于服务器的连接方式。[GeForce 接口规格](https://www.nvidia.com/en-us/geforce/graphics-cards/compare/) · [PCIe 与 NVLink 带宽](https://developer.nvidia.com/blog/nvidia-hopper-architecture-in-depth/) · [Blackwell 互联规格](https://developer.nvidia.com/blog/inside-nvidia-blackwell-ultra-the-chip-powering-the-ai-factory-era/)
+
+真机上，AMD 在 MI300X 两卡直连链路上测得的单向带宽约为 **45–48 GB/s**。如果 Prefill 和 Decode 分在两台服务器，还要看中间的网络，例如单条 **400 Gb/s** 网卡链路的理论上限是 **50 GB/s**。[AMD 两卡直连实测](https://rocm.blogs.amd.com/software-tools-optimization/mi300x-rccl-xgmi/README.html) · [NVIDIA 网卡规格](https://docs.nvidia.com/networking/display/kubernetes25100/platform-support.html)
+
+下面演示时，把 Mocker 的模拟带宽设为 **1 GB/s** 和 **0.1 GB/s**。这两档刻意设得较低，方便在 Grafana 上看清带宽变化对首个 token 等待时间的影响。
+
 ## 1. 1 GB/s 基线
 
 📄 本步配置：[mocker-transfer-1-gbyte-s.yaml](./demo/mocker-transfer-1-gbyte-s.yaml)
@@ -23,11 +42,10 @@ kubectl -n dynamo-lab get pods -l nvidia.com/dynamo-graph-deployment-name=mocker
 
 ```bash
 kubectl -n dynamo-lab port-forward svc/mocker-transfer-frontend 8000:8000
-python3 demo/kv-transfer-test.py smoke
 python3 demo/kv-transfer-test.py transfer --rounds 20
 ```
 
-`smoke` 发 3 条短请求做预热，`transfer` 串行发 20 条长输入请求，每条换一个开头避免缓存复用。Grafana 选择 `mocker-transfer`，确认采集为 `3 / 3`。
+Grafana 选择 `mocker-transfer`，确认采集为 `3 / 3`。
 
 ## 2. 降到 0.1 GB/s
 
@@ -38,7 +56,6 @@ python3 demo/kv-transfer-test.py transfer --rounds 20
 ```bash
 kubectl apply -f demo/mocker-transfer-100-mbyte-s.yaml
 kubectl -n dynamo-lab get pods -l nvidia.com/dynamo-graph-deployment-name=mocker-transfer -w
-python3 demo/kv-transfer-test.py smoke
 python3 demo/kv-transfer-test.py transfer --rounds 20
 ```
 
