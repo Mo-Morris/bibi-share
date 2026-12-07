@@ -1,6 +1,6 @@
 # Dynamo实战演示：第 3 期 · KV 感知路由：把请求送到有缓存的 Worker
 
-[知识首页](../../../README.md) / [模型与推理服务](../../README.md) / [Dynamo 实战](../README.md)
+[知识首页](../../../README.md) / [模型与推理服务](../../README.md) / [Dynamo 实战](../README.md) 
 
 > **前置**：已完成[第 1 期 · 环境搭建](../01-environment-setup/README.md)和[第 2 期 · 聚合服务](../02-aggregated-serving/README.md)，`mocker-agg` 当前为 2 个 Worker。
 >
