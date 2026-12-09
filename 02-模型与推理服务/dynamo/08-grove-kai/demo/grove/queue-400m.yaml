@@ -1,4 +1,6 @@
-# KAI 队列的 CPU 数值单位为 millicores；250 <= 300 < 2 * 250。
+# KAI 队列的 CPU 数值单位为 millicores。
+# 跨节点引擎组最小需求：1 Leader (100m) + 2 Worker (各 200m) = 500m。
+# 400m 刚好够放 1 Leader + 1 Worker (300m)，但放不下整组 (500m)。
 # 使用独立父队列，避免与其他 Dynamo 演示队列共享本次额度。
 apiVersion: scheduling.run.ai/v2
 kind: Queue
@@ -17,6 +19,6 @@ metadata:
 spec:
   parentQueue: dynamo-grove-demo-root
   resources:
-    cpu: {quota: 300, limit: 300}
+    cpu: {quota: 400, limit: 400}
     memory: {quota: -1, limit: -1}
     gpu: {quota: 0, limit: 0}

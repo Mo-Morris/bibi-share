@@ -1,4 +1,4 @@
-# 第 11.5 节：提交 DynamoGraphDeployment，由 Dynamo Operator 自动生成 Grove 资源。
+# 第 8 期第 5 节：提交 DynamoGraphDeployment，由 Dynamo Operator 自动生成 Grove 资源。
 # 与 mocker-agg.yaml 相同的 Mocker 聚合服务，只多了启用 Grove 的注解。
 # Adapted from ai-dynamo/dynamo v1.7.0 examples/backends/mocker/deploy/agg.yaml.
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.

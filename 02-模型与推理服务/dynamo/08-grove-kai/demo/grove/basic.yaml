@@ -1,7 +1,7 @@
-# 执行目录：02-模型与推理服务/dynamo/
+# 执行目录：02-模型与推理服务/dynamo/08-grove-kai
 # kubectl apply -f demo/grove/basic.yaml
 # Grove v0.2.0-beta1（Dynamo Platform 1.7.0 内置版本）。
-# BusyBox 只演示角色启动依赖和整组扩缩容，不执行推理。
+# BusyBox 模拟单个跨节点分布式推理实例（1 Leader + 2 Worker），演示启动先后依赖和整组扩缩容。
 apiVersion: grove.io/v1beta1
 kind: PodCliqueSet
 metadata:
@@ -24,7 +24,7 @@ spec:
           replicas: 1
           minAvailable: 1
           podSpec:
-            # 前半节观察编排，使用普通 Kubernetes 调度器。
+            # 本步只观察编排与启动顺序，使用普通 Kubernetes 调度器。
             schedulerName: default-scheduler
             terminationGracePeriodSeconds: 5
             containers:
@@ -34,10 +34,10 @@ spec:
                 command: [sh, -ec]
                 args:
                   - |
-                    echo "$(hostname): Leader starting, preparing for 15 seconds..."
+                    echo "$(hostname): Leader (Rank 0) starting, initializing distributed coordinator for 15s..."
                     sleep 15
                     touch /tmp/ready
-                    echo "$(hostname): Leader initialization complete"
+                    echo "$(hostname): Leader (Rank 0) ready to accept workers"
                     while true; do sleep 3600; done
                 readinessProbe:
                   exec:
@@ -56,7 +56,7 @@ spec:
           replicas: 2
           minAvailable: 2
           # Grove 注入 grove-initc，等待本组 Leader Ready 后才启动 main。
-          # Worker Pod 对象可以提前创建，不等同于 LWS 的 LeaderReady 创建策略。
+          # Worker Pod 对象会与 Leader 同时创建（不同于 LWS 的 LeaderReady 创建策略）。
           startsAfter: [leader]
           podSpec:
             schedulerName: default-scheduler
@@ -68,7 +68,7 @@ spec:
                 command: [sh, -ec]
                 args:
                   - |
-                    echo "$(hostname): Worker main container started after Leader became Ready"
+                    echo "$(hostname): Worker joined Leader after Leader became Ready"
                     touch /tmp/ready
                     while true; do sleep 3600; done
                 readinessProbe:

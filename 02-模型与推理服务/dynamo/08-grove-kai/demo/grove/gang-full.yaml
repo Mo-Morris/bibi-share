@@ -1,5 +1,6 @@
-# 对照 B：除实验身份标签和 minAvailable=2 外，与 gang-partial.yaml 相同。
-# 300m 队列下预期两个成员都不获得节点；提高到 600m 后再观察整组分配。
+# 对照 B：除实验身份标签和 worker.minAvailable=2（PodGroup minMember=3，整组 500m）外，与 gang-partial.yaml 完全相同。
+# 在 400m 队列下，1 Leader + 2 Worker 全部 Pending（不抢占半组资源）；
+# 队列提高到 600m 后，KAI 一次性全部分配节点，随后 Grove 按 startsAfter 让 Worker 等 Leader Ready 后再启动。
 apiVersion: grove.io/v1beta1
 kind: PodCliqueSet
 metadata:
@@ -11,18 +12,18 @@ spec:
   replicas: 1
   template:
     terminationDelay: 10m
-    cliqueStartupType: CliqueStartupTypeAnyOrder
+    cliqueStartupType: CliqueStartupTypeExplicit
     cliques:
-      - name: member
+      - name: leader
         labels:
           demo.dynamo/instance: grove-gang-full
           demo.dynamo/component: engine
-          demo.dynamo/role: member
+          demo.dynamo/role: leader
           kai.scheduler/queue: dynamo-grove-demo
         spec:
-          roleName: member
-          replicas: 2
-          minAvailable: 2
+          roleName: leader
+          replicas: 1
+          minAvailable: 1
           podSpec:
             schedulerName: kai-scheduler
             terminationGracePeriodSeconds: 5
@@ -33,8 +34,46 @@ spec:
                 command: [sh, -ec]
                 args:
                   - |
-                    echo "$(hostname): Member started"
+                    echo "$(hostname): Leader (Rank 0) initializing for 15s..."
+                    sleep 15
+                    touch /tmp/ready
+                    echo "$(hostname): Leader (Rank 0) Ready"
                     while true; do sleep 3600; done
+                readinessProbe:
+                  exec:
+                    command: [test, -f, /tmp/ready]
+                  periodSeconds: 1
                 resources:
-                  requests: {cpu: 250m, memory: 16Mi}
+                  requests: {cpu: 100m, memory: 16Mi}
+                  limits: {memory: 64Mi}
+      - name: worker
+        labels:
+          demo.dynamo/instance: grove-gang-full
+          demo.dynamo/component: engine
+          demo.dynamo/role: worker
+          kai.scheduler/queue: dynamo-grove-demo
+        spec:
+          roleName: worker
+          replicas: 2
+          minAvailable: 2
+          startsAfter: [leader]
+          podSpec:
+            schedulerName: kai-scheduler
+            terminationGracePeriodSeconds: 5
+            containers:
+              - name: main
+                image: busybox:1.37
+                imagePullPolicy: IfNotPresent
+                command: [sh, -ec]
+                args:
+                  - |
+                    echo "$(hostname): Worker started after Leader became Ready"
+                    touch /tmp/ready
+                    while true; do sleep 3600; done
+                readinessProbe:
+                  exec:
+                    command: [test, -f, /tmp/ready]
+                  periodSeconds: 1
+                resources:
+                  requests: {cpu: 200m, memory: 16Mi}
                   limits: {memory: 64Mi}

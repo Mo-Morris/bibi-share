@@ -1,4 +1,4 @@
-# 只提高同一个子队列的 CPU quota 和硬上限；600m 足以容纳两个 250m Pod。
+# 只提高同一个子队列的 CPU quota 和硬上限；600m 足以容纳整组 1 Leader (100m) + 2 Worker (各 200m) = 500m。
 apiVersion: scheduling.run.ai/v2
 kind: Queue
 metadata:
