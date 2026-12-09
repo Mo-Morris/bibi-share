@@ -51,14 +51,14 @@ Grove 定义了“哪些 Pod 必须是一组、谁先谁后启动”，但如果
 
 ### 1.3 放回 Dynamo：Planner、Operator、Grove 与 KAI 的完整闭环
 
-实际使用 Dynamo 时，不需要手写冗长的 `PodCliqueSet` YAML。照常提交 `DynamoGraphDeployment`（DGD），只要加上一行注解 `nvidia.com/enable-grove: "true"`，整个自动化链路就会跑起来：
+实际使用 Dynamo 时，不需要手写冗长的 `PodCliqueSet` YAML。照常提交 `DynamoGraphDeployment`（DGD），加上 `nvidia.com/enable-grove: "true"`（还可以用 `nvidia.com/kai-scheduler-queue` 指定自定义 KAI 队列，不写时默认使用 `dynamo` 队列），整个自动化链路就会跑起来：
 
-![放回 Dynamo 后的完整编排与调度闭环：Planner 按负载 PATCH DGD，Dynamo Operator 翻译为 Grove 资源并交由 KAI 成组调度，下方对照单节点组件（pclq）与跨节点多机组件（pcsg + startsAfter + 拓扑环境变量）的自动映射](./images/grove-dynamo-architecture.png)
+![放回 Dynamo 后的完整编排与调度闭环：Planner 按负载 PATCH DGD，Dynamo Operator 翻译为 Grove 资源并交由 KAI 指定队列成组调度，下方对照单节点组件（pclq）与跨节点多机组件（nodeCount: 3 自动生成 pcsg 与整组调度）的映射](./images/grove-dynamo-architecture.png)
 
-- **控制与调度主链路**：`Planner`（第 7 期，按负载自动 PATCH 副本数，也可手动改 DGD）→ `Dynamo Operator` 监听 DGD 并自动翻译为 Grove 资源 → `Grove` 管理角色分组（`pcs / pcsg / pclq`）、先后依赖（`startsAfter`）和 `PodGang` → `KAI Scheduler` 检查队列额度与节点资源，满足 `minMember` 后整组分配节点。
+- **控制与调度主链路**：`Planner`（第 7 期，按负载自动 PATCH 副本数，也可手动改 DGD）→ `Dynamo Operator` 监听 DGD 并校验 KAI 队列存在后自动翻译为 Grove 资源 → `Grove` 管理角色分组（`pcs / pcsg / pclq`）与 `PodGang` → `KAI Scheduler` 按指定队列额度检查整组资源，满足 `minMember` 后一次性分配节点。
 - **Operator 的两种自动映射**：
-  - **单节点组件**（如第 5 节单机可实操的 `mocker-grove`）：每个组件映射为一个 `pclq`，扩容增减单个 Pod，同时默认交给 KAI `PodGroup` 做成组准入；
-  - **跨节点多机组件**（在真实 GPU 集群给组件配置 `multinode.nodeCount`）：Operator 自动为该组件生成 `pcsg`（`1 Leader + N Worker` 整组扩缩）、注入 `startsAfter` 启动顺序以及 `DYNAMO_RANK` / `DYNAMO_LEADER_ADDRESS` 拓扑环境变量，并由 KAI 按整组多机 GPU 卡位统一调度——正好闭环接上前面拆解的所有能力。
+  - **单节点组件**（未配置 `multinode`）：每个组件映射为一个 `pclq`，扩容只增减单个 Pod，同时默认交给 KAI `PodGroup` 保护基础副本整组准入；
+  - **跨节点多机组件**（配置 `multinode.nodeCount`）：Operator 自动为该组件生成 **`pcsg`**（`1 worker-ldr + (nodeCount - 1) worker-wkr`，扩容一次增加一整组 Pod）、自动注入 `DYNAMO_RANK` / `DYNAMO_LEADER_ADDRESS` 拓扑环境变量（在 TRT-LLM 多机或跨 Pod GMS 场景下还会自动注入 `startsAfter`），并由 KAI 按整组配额统一调度。在第 5 节里，我们将直接给单机 Mocker 配上 `multinode.nodeCount: 3` 和自定义队列 `dynamo-grove-demo`，在无 GPU 环境下把 **`DGD → pcsg 整组扩缩 + KAI 整组调度`** 完整跑通！
 
 ---
 
@@ -240,79 +240,131 @@ kubectl -n dynamo-lab get pods -l demo.dynamo/instance=grove-gang-full -o wide -
 
 ---
 
-## 5. 实战四：放回 Dynamo——提交 DGD 自动生成 Grove 与 KAI 资源
+## 5. 实战四：放回 Dynamo——用 DGD 跑通指定队列、Grove 组合（`pcsg`）与整组调度
 
-前面三步手写 `PodCliqueSet` 是为了把 Grove 和 KAI 的内部机制拆开看清。真正使用 Dynamo 时，只需要在普通的 `DynamoGraphDeployment`（DGD）上加一行注解，由 Dynamo Operator 自动完成翻译。
+前面三步手写 `PodCliqueSet` 是为了把 Grove 和 KAI 的内部机制拆开看清。真正使用 Dynamo 时，只需要在 `DynamoGraphDeployment`（DGD）里声明几个字段，由 Dynamo Operator 自动生成 `pcs`、`pcsg`、`pclq` 以及指定队列的 KAI `PodGroup`。
 
-先清理前面的 BusyBox 实验：
+先清理前面的 BusyBox 实验，**保留 `dynamo-grove-demo` 队列并先切回 400m 额度**（用于验证 DGD 的整组等待）：
 
 ```bash
 kubectl -n dynamo-lab delete pcs \
   grove-basic grove-service grove-gang-partial grove-gang-full \
   --ignore-not-found --cascade=foreground --wait=true
-kubectl delete queues.scheduling.run.ai dynamo-grove-demo dynamo-grove-demo-root --ignore-not-found
+kubectl apply -f demo/grove/queue-400m.yaml
 ```
 
 如果小集群上第 7 期的 `mocker-planner` 还在，也先删掉腾出内存：`kubectl -n dynamo-lab delete dgd mocker-planner --ignore-not-found`。
 
-[mocker-grove.yaml](./demo/mocker-grove.yaml) 沿用第 2 期的单节点 Mocker 聚合服务（`Frontend + worker`），只多了一行注解：
+看 [mocker-grove.yaml](./demo/mocker-grove.yaml) 里的三个关键配置：
 
 ```yaml
 metadata:
   name: mocker-grove
   annotations:
-    nvidia.com/enable-grove: "true"
+    nvidia.com/enable-grove: "true"                    # 开启 Grove + KAI
+    nvidia.com/kai-scheduler-queue: dynamo-grove-demo  # 显式指定自定义队列（默认是 dynamo）
+...
+    - name: worker
+      type: worker
+      replicas: 1
+      multinode:
+        nodeCount: 3  # 1 个 worker-ldr (Rank 0) + 2 个 worker-wkr (Rank 1/2)
 ```
 
-提交后直接看集群里自动长出了哪些 Grove 和 KAI 资源：
+整套 DGD 的最小资源需求为：**`Frontend (100m)` + `1 worker-ldr (150m)` + `2 worker-wkr (各 150m)` = `550m` CPU（4 个 Pod）**。虽然 `dynamo.mocker` 本身不执行跨机张量并行，但 Dynamo Operator 对 `NoopBackend` 会完整执行多节点编排翻译，因此在单机无 GPU 上就能把 **`pcsg` 组合 + 自定义队列 + KAI 整组调度 + 整组扩容** 全部跑出来。
+
+### 5.1 400m 队列下提交 DGD：验证自动生成 `pcsg` 与整组等待
 
 📄 本步配置：[mocker-grove.yaml](./demo/mocker-grove.yaml)
 
 ```bash
 kubectl apply -f demo/mocker-grove.yaml
 kubectl -n dynamo-lab get dgd mocker-grove
-kubectl -n dynamo-lab get pcs,pclq
-kubectl -n dynamo-lab get pods -l nvidia.com/dynamo-graph-deployment-name=mocker-grove
+kubectl -n dynamo-lab get pcs,pcsg,pclq
+kubectl -n dynamo-lab get pods -l nvidia.com/dynamo-graph-deployment-name=mocker-grove -o wide
 ```
 
-无需手写任何 Grove YAML，集群里自动出现了：
+不用手写一行 Grove YAML，集群里自动生成了完整的三层资源：
 
 ```text
 NAME                                 REPLICAS   AVAILABLE   ...
-podcliqueset.grove.io/mocker-grove   1          1
+podcliqueset.grove.io/mocker-grove   1          0
 
-NAME                                         MINAVAIL   REPLICAS   READY   SCHEDULED
-podclique.grove.io/mocker-grove-0-frontend   1          1          1       1
-podclique.grove.io/mocker-grove-0-worker     1          1          1       1
+NAME                                                REPLICAS   AVAILABLE   ...
+podcliquescalinggroup.grove.io/mocker-grove-0-worker   1          0
+
+NAME                                                   MINAVAIL   REPLICAS   READY   SCHEDULED
+podclique.grove.io/mocker-grove-0-frontend             1          1          0       0
+podclique.grove.io/mocker-grove-0-worker-0-worker-ldr  1          1          0       0
+podclique.grove.io/mocker-grove-0-worker-0-worker-wkr  2          2          0       0
 ```
 
-检查调度器、队列与自动生成的 KAI `PodGroup`：
+此时 400m 队列明明够放 Frontend（100m）+ Leader（150m）+ 1 个 Worker（150m），但 **4 个 Pod 全部停在 `Pending`、`NODE` 全为空**！检查调度器、自定义队列与 `PodGroup` 事件：
 
 ```bash
 kubectl -n dynamo-lab get pods -l nvidia.com/dynamo-graph-deployment-name=mocker-grove \
   -o custom-columns='NAME:.metadata.name,SCHEDULER:.spec.schedulerName,QUEUE:.metadata.labels.kai\.scheduler/queue'
 kubectl -n dynamo-lab get podgroups.scheduling.run.ai -o yaml | grep -A8 '^  spec:'
+kubectl -n dynamo-lab get events --field-selector involvedObject.kind=PodGroup
 ```
 
-可以看到：调度器自动设为 `kai-scheduler`，队列是安装时建好的 `dynamo`，`PodGroup` 的 `minMember` 为 `2`（Frontend 与 worker 各至少 1 个）。也就是说，第 4 节手动搭的 KAI 成组调度，在开启 Grove 的 DGD 里是**默认生效**的。
+- 每个 Pod 的调度器都被自动注入为 `kai-scheduler`，队列标签正是我们指定的 **`dynamo-grove-demo`**（若不写 `nvidia.com/kai-scheduler-queue` 注解才会回退到默认队列 `dynamo`；注意 Operator 会校验指定的 `Queue` 必须先存在）；
+- `PodGroup` 的 `minMember` 为 **`4`**（1 Frontend + 1 Leader + 2 Worker），事件报 `OverLimit`：整组请求 **0.55 核 > 队列上限 0.4 核**，所以 KAI 拒绝部分放行。
 
-**扩容仍然只改 DGD**（把 `worker` 从 1 个扩到 2 个）：
+### 5.2 队列提额到 600m：验证整组放行与自动注入拓扑变量
+
+📄 本步配置：[queue-600m.yaml](./demo/grove/queue-600m.yaml)
+
+```bash
+kubectl apply -f demo/grove/queue-600m.yaml
+kubectl -n dynamo-lab get pods -l nvidia.com/dynamo-graph-deployment-name=mocker-grove -o wide -w
+```
+
+队列额度升到 600m 后（≥ 550m），4 个 Pod 的 `NODE` 列**同时**分配到节点，随后全部进入 `Running / Ready`！按 `Ctrl+C` 结束观察。
+
+还可以直接检查 Operator 给多节点角色自动注入的拓扑环境变量（Leader 为 `DYNAMO_RANK=0`，Worker 为 `1` / `2`，并带上 Leader 的 Headless DNS 地址）：
+
+```bash
+for p in $(kubectl -n dynamo-lab get pods -l nvidia.com/dynamo-graph-deployment-name=mocker-grove,nvidia.com/dynamo-component=worker -o name); do
+  echo "=== $p ==="
+  kubectl -n dynamo-lab exec "$p" -- env | grep -E 'DYNAMO_RANK|DYNAMO_LEADER_ADDRESS'
+done
+```
+
+### 5.3 通过 DGD 整组扩容 `worker`：一次 +3 个 Pod，且不拖垮已有组
+
+**扩容仍然只改 DGD**（把 `worker` 的 `replicas` 从 `1` 改成 `2`，第 7 期的 Planner 自动扩缩容走的也是这条路径）：
 
 ```bash
 kubectl -n dynamo-lab patch dgd mocker-grove --type=json \
   -p '[{"op":"replace","path":"/spec/components/1/replicas","value":2}]'
-kubectl -n dynamo-lab get pclq -w
+kubectl -n dynamo-lab get pcsg,pclq
+kubectl -n dynamo-lab get pods -l nvidia.com/dynamo-graph-deployment-name=mocker-grove -o wide
 ```
 
-`mocker-grove-0-worker` 的 `REPLICAS` 变为 `2`，随后拉起第二个 worker Pod——Dynamo Operator 自动把 DGD 的副本变化同步给了 Grove，第 7 期的 Planner 自动扩缩容走的也是这条路径。注意此时 `MINAVAIL` 仍为 `1`，新增的独立副本不属于“必须到齐”的基础成员，资源紧张时它单独等待，不会拖垮已有服务。
+观察两个关键现象：
+1. **Grove 整组扩容生效**：`pcsg/mocker-grove-0-worker` 的 `REPLICAS` 变成 `2`，集群里**一次性多出 3 个 Pod**——组编号 `1` 的 `1 个 worker-ldr + 2 个 worker-wkr`（而不再是单机模式下的 +1 个 Pod）！
+2. **KAI 保护存量、新组独立成组等待**：当前 `dynamo-grove-demo` 队列额度是 600m（组 `0` + Frontend 已占 550m，仅剩 50m < 新组所需的 450m），所以新增的第 2 组作为独立 `ScaleOut PodGroup` **3 个 Pod 一起 `Pending`**，完全不影响已经在运行的组 `0` 和 Frontend！
 
-> **从单节点 `mocker-grove` 延伸到真实多节点大模型推理**：  
-> 本步 Mocker 的 `worker` 是单 Pod 实例，所以 Operator 只生成 `pclq`。在真实多节点 GPU 集群中，给 DGD 的推理组件配置 `multinode.nodeCount`（如 3 节点跨机 TP/PP 引擎）后，Operator 会自动把它翻译成我们在第 2–4 节亲手拆解过的全套结构：**为该组件生成 `pcsg`（`1 Leader + (nodeCount - 1) Worker` 整组扩缩）、自动维护启动顺序、注入 `DYNAMO_RANK` / `DYNAMO_LEADER_ADDRESS` 拓扑环境变量，并交由 KAI 按整组多机 GPU 卡位统一调度**。详见官方 [Dynamo 多节点编排文档](https://docs.nvidia.com/dynamo/v1.7.0/kubernetes/installation/multinode-orchestration)。
+如果小集群内存充裕（还剩约 1 GiB 可用内存），可以把队列临时提到 1200m，亲眼看第 2 组 3 个 Pod 一次性放行；否则直接缩回 `replicas: 1`，观察组 `1` 的 3 个 Pod 一起回收：
 
-清理本步演示：
+```bash
+# （可选，内存充裕时）放开队列额度，让第 2 组整组获分配：
+kubectl patch queue dynamo-grove-demo --type=merge \
+  -p '{"spec":{"resources":{"cpu":{"quota":1200,"limit":1200}}}}'
+
+# 缩回 1 组（组编号 1 的 1 Leader + 2 Worker 一起回收）：
+kubectl -n dynamo-lab patch dgd mocker-grove --type=json \
+  -p '[{"op":"replace","path":"/spec/components/1/replicas","value":1}]'
+```
+
+> **关于真实多机推理后端的补充**：在真实 GPU 集群上将引擎换成 `vllm` / `sglang` / `trtllm` 后，各角色进程会直接消费 Operator 注入的 `DYNAMO_RANK`、`DYNAMO_LEADER_ADDRESS` 完成跨机通信（TRT-LLM 多机或跨 Pod GMS 模式下 Operator 还会自动写入 Grove `startsAfter` 启动顺序）。详见官方 [Dynamo 多节点编排文档](https://docs.nvidia.com/dynamo/v1.7.0/kubernetes/installation/multinode-orchestration)。
+
+清理本步演示与自定义队列：
 
 ```bash
 kubectl delete -f demo/mocker-grove.yaml
+kubectl delete queues.scheduling.run.ai dynamo-grove-demo dynamo-grove-demo-root --ignore-not-found
 ```
 
 ---
@@ -335,7 +387,7 @@ Mocker 让我们在没有 GPU 的情况下看清了这些机制的工作方式�
 | 文件 | 用途 |
 | --- | --- |
 | [demo/grove/](./demo/grove/README.md) | BusyBox 跨节点引擎组（`Leader → Worker → Gateway`）与 KAI 成组调度三阶段对照 |
-| [demo/mocker-grove.yaml](./demo/mocker-grove.yaml) | 开启 `nvidia.com/enable-grove` 的 Mocker 聚合服务 |
+| [demo/mocker-grove.yaml](./demo/mocker-grove.yaml) | 开启 `nvidia.com/enable-grove`、指定 `dynamo-grove-demo` 队列并配置 `multinode.nodeCount: 3` 的 Mocker DGD |
 | [images/grove-hierarchy-startup.png](./images/grove-hierarchy-startup.png) | 原理图 1：Grove 三层结构、先后启动依赖与 LWS 对比 |
 | [images/grove-kai-gang-scheduling.png](./images/grove-kai-gang-scheduling.png) | 原理图 2：跨节点引擎组（1L + 2W）KAI 成组调度三阶段对照 |
 | [images/grove-dynamo-architecture.png](./images/grove-dynamo-architecture.png) | 原理图 3：Dynamo（Planner / Operator / Grove / KAI）完整协作链路 |

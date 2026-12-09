@@ -16,7 +16,7 @@
     },
     {
       "filename": "grove-dynamo-architecture.png",
-      "prompt": "Use case: infographic-diagram\n绘制 NVIDIA Dynamo 第 8 期教程第 3 张架构原理图。两张参考图仅提供黑色自然手绘笔触、中文手写感字形、浅蓝模块标签、淡黄荧光笔和留白参考。全新构图，不复用任何文字、节点或排版。纯白背景，横向约 16:9（参考 2560×1440）。禁止顶部大标题、副标题、顶部横幅和独立编号圆圈，直接从架构节点起笔。①②③ 只作为下述三条箭头标签的文本字符。图内只写下列引号内的原文（引号作为界定符不印，YAML 内的双引号照印），逐字逐符号准确。技术字段用清晰印刷字形。宽松圆角框，连线有独立通道，不穿文字，无截断。\n上半部：左上角小圆角框浅蓝标签「Dynamo Planner（可选自动扩缩）」，向下虚线箭头指向 DGD，箭头旁写「按负载 PATCH 副本数（或手动修改）」。下方主链从左向右四个浅蓝标签节点，最右额外留一列给成功结果：\n节点一「DynamoGraphDeployment (DGD)」，内文两行「提交统一 YAML，加一行注解：」「nvidia.com/enable-grove: \"true\"」。实线向右箭头「① 监听并翻译」。\n节点二「Dynamo Operator」，内文「自动生成 Grove 资源」「无需手写 PodCliqueSet」。实线向右箭头「② 创建 / 同步」。\n节点三「Grove 编排层」，内文「定义角色分组 (pcs / pcsg / pclq)」「注入 startsAfter 与 PodGang」。实线向右箭头「③ 提交 PodGroup」。\n节点四「KAI Scheduler」，内文「检查队列额度与节点资源」「满足 minMember 后整组分配」。向下短虚线指向灰色小框「资源不足 → 整组 Pending（PodGroup OverLimit）」。向右实线指向浅蓝实线框「资源充足 → 全员分到节点 → grove-initc 按序启动 → Ready」，可分行但保留箭头符号与字词。\n下半部：从 Dynamo Operator 和 Grove 两框底边引出虚线汇合，再向下分到左右两个宽敞圆角对照框。左框浅蓝标签「单节点组件（如本期 mocker-grove）」，内写「Frontend → pclq (1 Pod)」「worker → pclq (1 Pod，扩容只增单 Pod)」「KAI PodGroup (minMember=2，队列 dynamo)」，底部淡黄标记「单机无 GPU 即可直接实操验证」。右框浅蓝标签「跨节点多机组件（设置 multinode.nodeCount）」，内写「跨节点引擎 → pcsg (1 Leader + N Worker 整组扩缩)」「自动注入 startsAfter 与 DYNAMO_RANK / DYNAMO_LEADER_ADDRESS」「KAI PodGroup：凑齐整组多机 GPU 卡位再统一调度」，底部淡黄标记「对应第 2–4 节拆解的整组编排与成组调度」。\n最底部跨全幅一行淡黄荧光笔总结「完整闭环：Planner 决定需要几个实例，Operator 翻译为 Grove 资源，Grove 管分组与先后启动，KAI 管资源有限时整组等待。」"
+      "prompt": "Use case: infographic-diagram\n更新 NVIDIA Dynamo 第 8 期教程第 3 张架构原理图，保留上下双层无顶部大标题布局，横向约 16:9，纯白背景，黑色手绘线、浅蓝标签与淡黄高亮。\n上半部：Dynamo Planner（可选自动扩缩）虚线向下 → DynamoGraphDeployment (DGD)（nvidia.com/enable-grove: \"true\" 与 nvidia.com/kai-scheduler-queue: dynamo-grove-demo，小注默认 dynamo）→ ① 监听并翻译 → Dynamo Operator（自动生成 Grove 资源，无需手写 PodCliqueSet）→ ② 创建/同步 → Grove 编排层（定义角色分组 pcs / pcsg / pclq，生成 PodGang 并管理整组扩缩）→ ③ 提交 PodGroup → KAI Scheduler（校验指定队列额度与节点资源，满足 minMember 后整组分配）→ 分支：向下灰色框「资源不足 → 整组 Pending（PodGroup OverLimit）」；向右浅蓝框「资源充足 → 全员分到节点 → 按序启动 → Ready」。\n下半部：左右对照框。左框「单节点组件（未设 multinode）」：Frontend / worker → 各自对应 pclq；扩容仅增减单个 Pod，不生成 pcsg；KAI PodGroup 仍默认保护基础副本整组准入；淡黄注「适合单卡 / 单 Pod 即可装下的模型」。右框「跨节点多机组件（本期 mocker-grove：nodeCount: 3）」：worker → pcsg（1 worker-ldr + 2 worker-wkr，扩容 +3 Pod）；自动注入 DYNAMO_RANK / DYNAMO_LEADER_ADDRESS；指定队列 dynamo-grove-demo：400m 全员 Pending → 600m 整组放行；淡黄注「单机无 GPU 即可直接实操 pcsg 与 KAI 整组调度」。\n底部通栏淡黄总结：「完整闭环：Planner 决定需要几个实例，Operator 翻译为 Grove 资源，Grove 管分组与扩缩单位，KAI 按指定队列实现整组准入。」"
     }
   ],
   "outputs": [
@@ -36,7 +36,7 @@
       "filename": "grove-dynamo-architecture.png",
       "width": 1672,
       "height": 941,
-      "sha256": "6178d19070a9f98ba8886fbf210d2a07a1ff9b80765803acf8078b3a000817e8"
+      "sha256": "a256ef8ca30fbaa1e5f3f528e4757dc8ff415c068394036948a224be67cb4ba1"
     }
   ]
 }

@@ -1,5 +1,10 @@
-# 第 8 期第 5 节：提交 DynamoGraphDeployment，由 Dynamo Operator 自动生成 Grove 资源。
-# 与 mocker-agg.yaml 相同的 Mocker 聚合服务，只多了启用 Grove 的注解。
+# 第 8 期第 5 节：提交 DynamoGraphDeployment，由 Dynamo Operator 自动生成 Grove（含 pcsg）与 KAI 资源。
+# 1. nvidia.com/enable-grove: "true"：启用 Grove 编排与 KAI 成组调度。
+# 2. nvidia.com/kai-scheduler-queue: dynamo-grove-demo：显式指定自定义 KAI 队列（不写时默认为 dynamo）。
+# 3. worker.multinode.nodeCount: 3：让 Operator 自动生成 PodCliqueScalingGroup（1 worker-ldr + 2 worker-wkr），
+#    并注入 DYNAMO_RANK / DYNAMO_LEADER_ADDRESS 拓扑环境变量。
+# 整组最小 CPU 需求：Frontend (100m) + 1 worker-ldr (150m) + 2 worker-wkr (各 150m) = 550m。
+# 配合 queue-400m.yaml / queue-600m.yaml 可在单机无 GPU 上完整验证 DGD -> pcsg -> KAI 整组调度与整组扩容。
 # Adapted from ai-dynamo/dynamo v1.7.0 examples/backends/mocker/deploy/agg.yaml.
 # SPDX-FileCopyrightText: Copyright (c) 2025-2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
 # SPDX-License-Identifier: Apache-2.0
@@ -9,7 +14,8 @@ metadata:
   name: mocker-grove
   namespace: dynamo-lab
   annotations:
-    nvidia.com/enable-grove: "true"  # 让 Operator 用 Grove 而不是 Deployment 承载各组件
+    nvidia.com/enable-grove: "true"                # 让 Operator 用 Grove 承载各组件
+    nvidia.com/kai-scheduler-queue: dynamo-grove-demo  # 指定自定义 KAI 队列（默认是 dynamo）
 spec:
   env:
     - name: DYN_EVENT_PLANE
@@ -28,13 +34,15 @@ spec:
               args: ["--router-mode", "round-robin"]
               resources:
                 requests:
-                  cpu: "250m"
+                  cpu: "100m"
                   memory: "256Mi"
                 limits:
                   memory: "2Gi"
     - name: worker
       type: worker
       replicas: 1
+      multinode:
+        nodeCount: 3  # 1 个 worker-ldr (Rank 0) + 2 个 worker-wkr (Rank 1/2)，由 Operator 生成 pcsg
       podTemplate:
         spec:
           containers:
@@ -60,7 +68,7 @@ spec:
                 - "1024"
               resources:
                 requests:
-                  cpu: "250m"
+                  cpu: "150m"
                   memory: "256Mi"
                 limits:
                   memory: "2Gi"

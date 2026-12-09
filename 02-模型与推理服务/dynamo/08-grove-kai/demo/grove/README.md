@@ -19,6 +19,6 @@
 
 `kubectl scale pcsg/...` 调整的是集群里的实际组数，不修改本地 YAML。需要从初始状态重做时，删除对应 PodCliqueSet 后重新应用。
 
-第 8 期第 5 节使用 [mocker-grove.yaml](../mocker-grove.yaml)：提交带 `nvidia.com/enable-grove: "true"` 注解的 DynamoGraphDeployment，观察 Operator 自动生成的 `pcs`、`pclq` 以及 KAI PodGroup。
+第 8 期第 5 节使用 [mocker-grove.yaml](../mocker-grove.yaml)：提交带 `nvidia.com/enable-grove: "true"`、`nvidia.com/kai-scheduler-queue: dynamo-grove-demo` 和 `worker.multinode.nodeCount: 3` 的 DynamoGraphDeployment，配合 `queue-400m.yaml` / `queue-600m.yaml` 直接验证 Operator 自动生成的 `pcs`、`pcsg`、`pclq`、KAI 整组调度与整组扩容。
 
 参考：[Grove 整组扩缩容](https://github.com/ai-dynamo/grove/blob/v0.2.0-beta1/docs/user-guide/01_core-concepts/03_pcsg_intro.md)、[启动依赖示例](https://github.com/ai-dynamo/grove/blob/v0.2.0-beta1/operator/samples/simple/simple2-explicit-startup-order.yaml)、[KAI 队列](https://github.com/kai-scheduler/KAI-Scheduler/blob/v0.17.0/docs/queues/README.md)、[Dynamo 多节点编排](https://docs.nvidia.com/dynamo/v1.7.0/kubernetes/installation/multinode-orchestration)。
