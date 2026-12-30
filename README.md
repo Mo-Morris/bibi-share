@@ -24,3 +24,9 @@
 目录采用“知识领域 → 专题 → 教程与配套示例”的结构。历史目录与文件名的对应关系见 [目录迁移说明](./目录迁移说明.md)。
 
 想系统学习什么，欢迎 [提交 Issue](https://github.com/Mo-Morris/bibi-share/issues)。
+
+## 欢迎加群交流
+
+用微信扫码加入「探索 AI Infra」群，一起聊聊模型部署、推理优化和 AI 基础设施实践。
+
+<img src="./assets/ai-infra-wechat.jpg" alt="探索 AI Infra 微信群二维码" width="320">
